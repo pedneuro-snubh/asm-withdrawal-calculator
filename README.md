@@ -10,12 +10,16 @@ All computation runs in the browser. Nothing entered on the page is sent anywher
 ## Models
 
 `src/model/models.json` holds the two fitted elastic-net logistic regression
-models (All Epilepsies; Self-Limited Epilepsy Excluded): scaling constants,
-category encoding, coefficients and intercepts. `src/model/predict.ts`
+models (all types of epilepsies; self-limited epilepsy syndrome excluded):
+scaling constants, category encoding, coefficients and intercepts. `src/model/predict.ts`
 evaluates them. It reproduces scikit-learn's `predict_proba` on every
-development-cohort row to within 1e-15.
+development and temporal validation patient to within 1e-15.
 
-The file contains model parameters only, no patient data.
+The file contains model parameters only, no patient data. The example cases on
+the page are invented.
+
+Code that develops and validates the models:
+https://github.com/pedneuro-snubh/asm-withdrawal-prediction
 
 ## Develop
 

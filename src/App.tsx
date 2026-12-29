@@ -29,6 +29,14 @@ interface PredictionResult {
   success_relapse: string;
 }
 
+type ModelMode = 'combined' | 'self_removed';
+
+// The paper's names for the two cohorts; used everywhere on the page.
+const COHORT_LABEL: Record<ModelMode, string> = {
+  combined: 'All types of epilepsies',
+  self_removed: 'Self-limited epilepsy syndrome excluded',
+};
+
 const DEFAULT_FORM_DATA: FormData = {
   Gender: true,
   'Age of seizure onset': 0,
@@ -49,7 +57,7 @@ const DEFAULT_FORM_DATA: FormData = {
 };
 
 function App() {
-  const [modelMode, setModelMode] = useState<'combined' | 'self_removed'>('combined');
+  const [modelMode, setModelMode] = useState<ModelMode>('combined');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PredictionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,14 +89,19 @@ function App() {
 
     try {
       // Computed in the browser; no data leaves this page.
-      setResult(predict(modelMode, { ...formData }));
-    } catch (err: any) {
-      setError(err.message || 'An error occurred');
+      setResult(predict(modelMode, {
+        ...formData,
+        // Unset after an example of the other cohort was loaded.
+        'Classified as self-limited epilepsy': formData['Classified as self-limited epilepsy'] ?? false,
+      }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
       setLoading(false);
     }
   };
 
+  // Invented examples; they do not describe real patients.
   const PRESETS_COMBINED: Record<string, FormData> = {
     'Example 1': {
       Gender: true,
@@ -232,32 +245,45 @@ function App() {
             <h2>About the Study</h2>
             <section>
               <h3>Study Population</h3>
-              <p>Retrospective study of pediatric-onset epilepsy patients at Seoul National University Bundang Hospital (Jun 2003–Aug 2025).</p>
+              <p>Retrospective study of patients with pediatric-onset epilepsy at Seoul National University Bundang Hospital. Development cohort: 314 patients who began withdrawal between November 2006 and January 2025. Temporal validation cohort: 64 separate patients, identified later, who began withdrawal between November 2009 and January 2026.</p>
             </section>
             <section>
               <h3>Inclusion Criteria</h3>
               <ul>
-                <li>Attempted antiseizure medication (ASM) withdrawal</li>
+                <li>Epilepsy onset before 18 years of age</li>
+                <li>At least 1 attempt to taper antiseizure medication (ASM); 1 withdrawal per patient was analyzed</li>
               </ul>
             </section>
             <section>
               <h3>Outcome Definition</h3>
-              <p><strong>Withdrawal Success:</strong> Remained seizure-free for ≥12 months after complete ASM discontinuation.</p>
+              <p><strong>Successful withdrawal:</strong> at least 12 months of seizure freedom after tapering. <strong>Failed withdrawal:</strong> seizure recurrence during or after tapering, at any time during follow-up.</p>
             </section>
             <section>
               <h3>Methodology</h3>
-              <p>Seven model families were compared (logistic regression, elastic net, SVM, random forest, gradient boosting, XGBoost, LightGBM) using nested cross-validation (5 outer folds × 3 repeats). Folds were grouped by patient so that no patient appears in both training and scoring. Feature selection and hyperparameter tuning were performed inside each fold, and no class rebalancing was applied, to preserve calibrated probabilities. The model family with the lowest Brier score was selected and refit on the full cohort: elastic net (penalized logistic regression) for both cohorts. Feature contributions were examined with SHAP.</p>
+              <p>Seven models were compared (L2 and elastic-net logistic regression, support vector machine, random forest, gradient boosting, XGBoost, LightGBM) using nested cross-validation (5 outer folds × 3 repeats). Folds were grouped by patient so that no patient appears in both training and scoring. Feature selection and hyperparameter tuning were performed inside each fold, and no class rebalancing was applied, so that predicted probabilities reflect the observed outcome frequency. The model with the lowest Brier score was selected and refitted on all development data: elastic-net logistic regression in both cohorts. Feature contributions were examined with SHAP.</p>
             </section>
             <section>
               <h3>Clinical Grouping</h3>
-              <p>Two cohorts were analyzed. All Epilepsies: 314 patients (70.1% successful withdrawal). Self-Limited Epilepsy Excluded: a subset of 188 patients (52.7% successful withdrawal), providing specialized predictions for non-self-limited epilepsies.</p>
+              <p>Two cohorts were modeled separately. {COHORT_LABEL.combined}: 314 patients in development (70.1% successful withdrawal) and 64 in temporal validation (64.1%). {COHORT_LABEL.self_removed}: the subset of 188 (52.7%) and 38 (52.6%) patients without a diagnosis of a self-limited epilepsy syndrome.</p>
+            </section>
+            <section>
+              <h3>Performance</h3>
+              <ul>
+                <li>{COHORT_LABEL.combined}: AUROC 0.862 (95% CI 0.813–0.907) in cross-validation and 0.737 (0.607–0.864) in temporal validation</li>
+                <li>{COHORT_LABEL.self_removed}: AUROC 0.789 (0.722–0.851) in cross-validation and 0.683 (0.509–0.847) in temporal validation</li>
+              </ul>
+              <p>Calibration declined in the temporal validation cohort, where predicted probabilities tended to be too extreme. Both cohorts came from one hospital, and the models have not been validated externally.</p>
+            </section>
+            <section>
+              <h3>Code</h3>
+              <p><a href="https://github.com/pedneuro-snubh/asm-withdrawal-prediction" target="_blank" rel="noreferrer">github.com/pedneuro-snubh/asm-withdrawal-prediction</a></p>
             </section>
           </div>
         </div>
       )}
 
       <header>
-        <h1>ASM Medication Withdrawal Outcome Predictor</h1>
+        <h1>ASM Withdrawal Outcome Predictor</h1>
         <p className="subtitle">Clinical Decision Support Tool</p>
       </header>
 
@@ -266,20 +292,20 @@ function App() {
           className={modelMode === 'combined' ? 'active' : ''} 
           onClick={() => { setModelMode('combined'); setResult(null); }}
         >
-          All Epilepsies
+          {COHORT_LABEL.combined}
         </button>
         <button 
           className={modelMode === 'self_removed' ? 'active' : ''} 
           onClick={() => { setModelMode('self_removed'); setResult(null); }}
         >
-          Self-Limited Epilepsy Excluded
+          {COHORT_LABEL.self_removed}
         </button>
       </div>
 
       <main className="content-3-col">
         <aside className="presets-column">
           <div className="presets-container">
-            <h3>{modelMode === 'combined' ? 'All Epilepsies' : 'Self-Limited Epilepsy Excluded'} Presets</h3>
+            <h3>Examples: {COHORT_LABEL[modelMode]}</h3>
             <div className="presets-list">
               {Object.keys(currentPresets).map(name => (
                 <button key={name} type="button" onClick={() => loadPreset(name)} className="preset-btn">
@@ -298,7 +324,7 @@ function App() {
             <div className="form-grid">
               {/* Categorical/Boolean features */}
               <div className="form-group">
-                <label>Gender</label>
+                <label>Sex</label>
                 <select name="Gender" value={formData.Gender ? 'true' : 'false'} onChange={(e) => setFormData(p => ({...p, Gender: e.target.value === 'true'}))}>
                   <option value="true">Male</option>
                   <option value="false">Female</option>
@@ -308,32 +334,32 @@ function App() {
               <div className="form-group">
                 <label>Epilepsy Type</label>
                 <select name="Epilepsy type" value={formData['Epilepsy type']} onChange={handleInputChange}>
-                  <option value="U">Unclassified</option>
+                  <option value="U">Unknown</option>
                   <option value="F">Focal</option>
                   <option value="G">Generalized</option>
-                  <option value="FG">Focal & Generalized</option>
+                  <option value="FG">Combined focal and generalized</option>
                 </select>
               </div>
 
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="IED presence at diagnosis" checked={formData['IED presence at diagnosis']} onChange={handleInputChange} />
-                  IED at diagnosis
+                  Presence of IEDs at diagnosis
                 </label>
               </div>
 
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="Abnormal MRI findings" checked={formData['Abnormal MRI findings']} onChange={handleInputChange} />
-                  Abnormality related to MRI on Epileptic Seizure
+                  Abnormal MRI findings
                 </label>
               </div>
 
               {modelMode === 'combined' && (
                 <div className="form-group checkbox-group">
                   <label>
-                    <input type="checkbox" name="Classified as self-limited epilepsy" checked={formData['Classified as self-limited epilepsy']} onChange={handleInputChange} />
-                    Self-limited epilepsy
+                    <input type="checkbox" name="Classified as self-limited epilepsy" checked={formData['Classified as self-limited epilepsy'] ?? false} onChange={handleInputChange} />
+                    Self-limited epilepsy syndrome
                   </label>
                 </div>
               )}
@@ -341,71 +367,71 @@ function App() {
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="Significant Epilepsy Etiology" checked={formData['Significant Epilepsy Etiology']} onChange={handleInputChange} />
-                  Significant Epilepsy Etiology
+                  Significant epilepsy etiology
                 </label>
               </div>
 
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="Developmental delay" checked={formData['Developmental delay']} onChange={handleInputChange} />
-                  Presence of developmental delay
+                  Presence of developmental delay at diagnosis
                 </label>
               </div>
 
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="Family history of epilepsy" checked={formData['Family history of epilepsy']} onChange={handleInputChange} />
-                  Presence of family history of epilepsy (1st degree)
+                  Family history of epilepsy (1st degree)
                 </label>
               </div>
 
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="History of febrile seizure" checked={formData['History of febrile seizure']} onChange={handleInputChange} />
-                  Presence of febrile seizure history
+                  History of febrile seizures
                 </label>
               </div>
 
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="History of status epilepticus at diagnosis" checked={formData['History of status epilepticus at diagnosis']} onChange={handleInputChange} />
-                  Presence of status epilepticus history
+                  History of status epilepticus at diagnosis
                 </label>
               </div>
 
               <div className="form-group checkbox-group">
                 <label>
                   <input type="checkbox" name="IED presence before withdrawal" checked={formData['IED presence before withdrawal']} onChange={handleInputChange} />
-                  IED before ASM withdrawal
+                  Presence of IEDs before withdrawal
                 </label>
               </div>
 
               <div className="form-group">
-                <label>Seizure burden before withdrawal</label>
+                <label>Number of seizures before withdrawal</label>
                 <select name="# of sz. before withdrawal" value={formData['# of sz. before withdrawal']} onChange={handleInputChange}>
-                  <option value="0">Number of seizures less than 10 times before withdrawal</option>
-                  <option value="1">Number of seizures greater than or equal to 10 times before withdrawal</option>
+                  <option value="0">0–9</option>
+                  <option value="1">10 or more</option>
                 </select>
               </div>
 
               {/* Numerical features */}
               <div className="form-group">
-                <label>Age onset (months)</label>
+                <label>Age at seizure onset (months)</label>
                 <input type="number" name="Age of seizure onset" value={formData['Age of seizure onset']} onChange={handleInputChange} min="0" />
               </div>
 
               <div className="form-group">
-                <label>Duration from seizure onset to last seizure (months)</label>
+                <label>Epilepsy duration, onset to last seizure (months)</label>
                 <input type="number" name="Epilepsy duration before withdrawal" value={formData['Epilepsy duration before withdrawal']} onChange={handleInputChange} min="0" />
               </div>
 
               <div className="form-group">
-                <label>Seizure free interval (months)</label>
+                <label>Seizure-free interval, last seizure to withdrawal (months)</label>
                 <input type="number" name="Sz. free interval before withdrawal" value={formData['Sz. free interval before withdrawal']} onChange={handleInputChange} min="0" />
               </div>
 
               <div className="form-group">
-                <label>Number of ASM at withdrawal</label>
+                <label>Number of ASMs before withdrawal</label>
                 <input type="number" name="# of ASM before withdrawal" value={formData['# of ASM before withdrawal']} onChange={handleInputChange} min="1" />
               </div>
             </div>
@@ -420,19 +446,19 @@ function App() {
             
             <div className="def-section">
               <h3>Result Interpretation</h3>
-              <p><strong>Success Probability:</strong> The likelihood of achieving "Withdrawal Success," which means remaining seizure-free for at least 12 months after completely stopping antiseizure medication (ASM).</p>
+              <p><strong>Success Probability:</strong> The predicted probability of successful withdrawal: at least 12 months of seizure freedom after tapering antiseizure medication (ASM). It should support, not replace, clinical judgment.</p>
             </div>
 
             <div className="def-section">
               <h3>Clinical Grouping</h3>
               <div className="def-grid">
                 <div className="def-item">
-                  <dt>All Epilepsies</dt>
-                  <dd>Includes the entire cohort of pediatric patients who attempted ASM withdrawal after becoming seizure-free.</dd>
+                  <dt>{COHORT_LABEL.combined}</dt>
+                  <dd>Developed in the full cohort of patients with pediatric-onset epilepsy who attempted ASM withdrawal, including those with a self-limited epilepsy syndrome.</dd>
                 </div>
                 <div className="def-item">
-                  <dt>Self-Limited Excluded</dt>
-                  <dd>Excludes syndromes that often resolve naturally (e.g., Benign Epilepsy with Centrotemporal Spikes). This model provides a more conservative estimate for patients with non-self-limiting epilepsy.</dd>
+                  <dt>{COHORT_LABEL.self_removed}</dt>
+                  <dd>Developed without patients who had a self-limited epilepsy syndrome, that is, a syndrome expected to remit with age (e.g., self-limited epilepsy with centrotemporal spikes). Use it for patients without such a diagnosis.</dd>
                 </div>
               </div>
             </div>
@@ -446,15 +472,15 @@ function App() {
                 </div>
                 <div className="def-item">
                   <dt>Status Epilepticus</dt>
-                  <dd>A prolonged seizure (lasting more than 5 minutes) or a series of seizures without recovery of consciousness in between.</dd>
+                  <dd>In this study, a seizure lasting more than 15 minutes.</dd>
                 </div>
                 <div className="def-item">
                   <dt>Etiology</dt>
-                  <dd>The underlying cause of epilepsy, such as structural brain abnormalities, genetic factors, or previous infections.</dd>
+                  <dd>The underlying cause of epilepsy. Mark it as significant if any etiology has been identified according to the International League Against Epilepsy classification.</dd>
                 </div>
                 <div className="def-item">
-                  <dt>Seizure Burden</dt>
-                  <dd>The cumulative total of seizures experienced by the patient before the start of the medication withdrawal process.</dd>
+                  <dt>Number of Seizures</dt>
+                  <dd>All seizures before the start of withdrawal, counted as 0–9 or 10 or more.</dd>
                 </div>
                 <div className="def-item">
                   <dt>Febrile Seizure</dt>
@@ -465,8 +491,12 @@ function App() {
                   <dd>When a child does not reach developmental milestones (such as walking or talking) at the expected age.</dd>
                 </div>
                 <div className="def-item">
+                  <dt>Epilepsy Duration</dt>
+                  <dd>The time from seizure onset to the last seizure.</dd>
+                </div>
+                <div className="def-item">
                   <dt>Seizure-Free Interval</dt>
-                  <dd>The continuous period during which the patient has not experienced any seizures prior to attempting ASM withdrawal.</dd>
+                  <dd>The time from the last seizure to the start of ASM withdrawal.</dd>
                 </div>
               </div>
             </div>
