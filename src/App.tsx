@@ -61,7 +61,6 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PredictionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showInfo, setShowInfo] = useState(false);
 
   const [formData, setFormData] = useState<FormData>(DEFAULT_FORM_DATA);
 
@@ -236,52 +235,6 @@ function App() {
 
   return (
     <div className="container">
-      <button className="info-btn" onClick={() => setShowInfo(true)}>About</button>
-
-      {showInfo && (
-        <div className="modal-overlay" onClick={() => setShowInfo(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <button className="close-btn" onClick={() => setShowInfo(false)}>&times;</button>
-            <h2>About the Study</h2>
-            <section>
-              <h3>Study Population</h3>
-              <p>Retrospective study of patients with pediatric-onset epilepsy at Seoul National University Bundang Hospital. Development cohort: 314 patients who began withdrawal between November 2006 and January 2025. Temporal validation cohort: 64 separate patients, identified later, who began withdrawal between November 2009 and January 2026.</p>
-            </section>
-            <section>
-              <h3>Inclusion Criteria</h3>
-              <ul>
-                <li>Epilepsy onset before 18 years of age</li>
-                <li>At least 1 attempt to taper antiseizure medication (ASM); 1 withdrawal per patient was analyzed</li>
-              </ul>
-            </section>
-            <section>
-              <h3>Outcome Definition</h3>
-              <p><strong>Successful withdrawal:</strong> at least 12 months of seizure freedom after tapering. <strong>Failed withdrawal:</strong> seizure recurrence during or after tapering, at any time during follow-up.</p>
-            </section>
-            <section>
-              <h3>Methodology</h3>
-              <p>Seven models were compared (L2 and elastic-net logistic regression, support vector machine, random forest, gradient boosting, XGBoost, LightGBM) using nested cross-validation (5 outer folds × 3 repeats). Folds were grouped by patient so that no patient appears in both training and scoring. Feature selection and hyperparameter tuning were performed inside each fold, and no class rebalancing was applied, so that predicted probabilities reflect the observed outcome frequency. The model with the lowest Brier score was selected and refitted on all development data: elastic-net logistic regression in both cohorts. Feature contributions were examined with SHAP.</p>
-            </section>
-            <section>
-              <h3>Clinical Grouping</h3>
-              <p>Two cohorts were modeled separately. {COHORT_LABEL.combined}: 314 patients in development (70.1% successful withdrawal) and 64 in temporal validation (64.1%). {COHORT_LABEL.self_removed}: the subset of 188 (52.7%) and 38 (52.6%) patients without a diagnosis of a self-limited epilepsy syndrome.</p>
-            </section>
-            <section>
-              <h3>Performance</h3>
-              <ul>
-                <li>{COHORT_LABEL.combined}: AUROC 0.862 (95% CI 0.813–0.907) in cross-validation and 0.737 (0.607–0.864) in temporal validation</li>
-                <li>{COHORT_LABEL.self_removed}: AUROC 0.789 (0.722–0.851) in cross-validation and 0.683 (0.509–0.847) in temporal validation</li>
-              </ul>
-              <p>Calibration declined in the temporal validation cohort, where predicted probabilities tended to be too extreme. Both cohorts came from one hospital, and the models have not been validated externally.</p>
-            </section>
-            <section>
-              <h3>Code</h3>
-              <p><a href="https://github.com/pedneuro-snubh/asm-withdrawal-prediction" target="_blank" rel="noreferrer">github.com/pedneuro-snubh/asm-withdrawal-prediction</a></p>
-            </section>
-          </div>
-        </div>
-      )}
-
       <header>
         <h1>ASM Withdrawal Outcome Predictor</h1>
         <p className="subtitle">Clinical Decision Support Tool</p>
